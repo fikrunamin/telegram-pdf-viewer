@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Telegram Inline PDF Viewer",
+  "version": "1.0.0",
+  "description": "Tampilkan file PDF langsung di dalam Telegram Web (versi K & A) tanpa harus mengunduhnya dulu.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://web.telegram.org/*"],
+      "js": ["injected.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.telegram.org/*"],
+      "js": ["pdfjs/pdf.js", "content.js"],
+      "css": ["viewer.css"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["pdfjs/pdf.worker.js"],
+      "matches": ["https://web.telegram.org/*"]
+    }
+  ]
+}
