@@ -18,7 +18,9 @@
   // is loaded as a content script (see manifest), which registers
   // globalThis.pdfjsWorker.WorkerMessageHandler. PDF.js detects that and skips
   // worker creation altogether — no CSP violation.
-  if (!(globalThis.pdfjsWorker && globalThis.pdfjsWorker.WorkerMessageHandler)) {
+  if (
+    !(globalThis.pdfjsWorker && globalThis.pdfjsWorker.WorkerMessageHandler)
+  ) {
     console.warn("[TPV] pdfjsWorker (main-thread handler) tidak termuat.");
   }
 
@@ -60,8 +62,16 @@
   }
 
   function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+    return String(s).replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
     );
   }
 
@@ -82,7 +92,9 @@
 
   function setScale(scale) {
     currentScale = scale;
-    if (overlay) overlay.querySelector(".tpv-zoom").textContent = Math.round(scale * 100) + "%";
+    if (overlay)
+      overlay.querySelector(".tpv-zoom").textContent =
+        Math.round(scale * 100) + "%";
     if (pdfDoc) renderAllPages();
   }
 
@@ -130,7 +142,9 @@
           (chrome.runtime.lastError && chrome.runtime.lastError.message) ||
           (resp && resp.error) ||
           "tidak diketahui";
-        console.warn("[TPV] gagal fetch link PDF (" + reason + "), buka tab baru.");
+        console.warn(
+          "[TPV] gagal fetch link PDF (" + reason + "), buka tab baru.",
+        );
         if (overlay) close();
         window.open(url, "_blank", "noopener");
         return;
@@ -145,7 +159,8 @@
     lastName = name;
     if (!overlay) overlay = buildOverlay(name);
     try {
-      pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+      pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) })
+        .promise;
       await renderAllPages();
     } catch (err) {
       console.error("[TPV] gagal render PDF:", err);
@@ -163,8 +178,14 @@
   }
 
   function close() {
-    if (renderTask) try { renderTask.cancel(); } catch (e) {}
-    if (pdfDoc) try { pdfDoc.destroy(); } catch (e) {}
+    if (renderTask)
+      try {
+        renderTask.cancel();
+      } catch (e) {}
+    if (pdfDoc)
+      try {
+        pdfDoc.destroy();
+      } catch (e) {}
     pdfDoc = null;
     if (overlay) overlay.remove();
     overlay = null;
@@ -215,7 +236,9 @@
       const nameEl = k.querySelector(".document-name");
       const name = (nameEl && nameEl.textContent.trim()) || "document.pdf";
       const clickEl =
-        k.querySelector(".document-ico, .document-download, .preloader-container") || k;
+        k.querySelector(
+          ".document-ico, .document-download, .preloader-container",
+        ) || k;
       return { kind: "doc", el: k, docId: k.dataset.docId, name, clickEl };
     }
 
@@ -237,7 +260,9 @@
     if (!docId || !("caches" in window)) return null;
     try {
       const cache = await caches.open("cachedFiles");
-      const resp = await cache.match("https://web.telegram.org/document_" + docId);
+      const resp = await cache.match(
+        "https://web.telegram.org/document_" + docId,
+      );
       if (resp) return await resp.arrayBuffer();
     } catch (e) {
       console.warn("[TPV] gagal baca cache:", e);
@@ -261,7 +286,7 @@
     // Telegram's own download so the bytes flow back to us via OPEN_PDF.
     window.postMessage(
       { source: "TPV", type: "VIEW_MODE_ON", name: t.name },
-      location.origin
+      location.origin,
     );
     clearTimeout(viewTimer);
     viewTimer = setTimeout(() => {
@@ -283,13 +308,17 @@
       pendingDoc = findPdfDoc(e.target);
       pendingAt = performance.now();
     },
-    true
+    true,
   );
 
   function closeTelegramMenu(menu) {
     try {
       document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          keyCode: 27,
+          bubbles: true,
+        }),
       );
     } catch (e) {}
     // Only force-remove Web K's plain .btn-menu. Web A/Z manages its menu node
@@ -309,7 +338,10 @@
     let item, container;
     if (kind === "a") {
       // Web A / Z: insert a .MenuItem into the menu's list (role=menu).
-      container = menu.querySelector("[role='menu'], .bubble, ul") || menu;
+      container =
+        menu.querySelector(
+          "[role='menu'], .bubble.menu-container .MessageContextMenu_items.scrollable-content.custom-scroll, ul",
+        ) || menu;
       item = document.createElement("div");
       item.className = "MenuItem compact tpv-injected";
       item.setAttribute("role", "menuitem");
@@ -334,7 +366,7 @@
         closeTelegramMenu(menu);
         viewTarget(target);
       },
-      true
+      true,
     );
     container.insertBefore(item, container.firstChild);
   }
@@ -365,7 +397,9 @@
       let name = "document.pdf";
       try {
         name =
-          decodeURIComponent(new URL(msg.url).pathname.split("/").pop() || "") || name;
+          decodeURIComponent(
+            new URL(msg.url).pathname.split("/").pop() || "",
+          ) || name;
       } catch (e) {}
       viewTarget({ kind: "link", url: msg.url, name });
     }
