@@ -22,16 +22,10 @@
     },
     {
       "matches": ["https://web.telegram.org/*"],
-      "js": ["pdfjs/pdf.js", "content.js"],
+      "js": ["pdfjs/pdf.js", "pdfjs/pdf.worker.js", "content.js"],
       "css": ["viewer.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["pdfjs/pdf.worker.js"],
-      "matches": ["https://web.telegram.org/*"]
     }
   ]
 }

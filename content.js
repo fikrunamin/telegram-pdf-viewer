@@ -12,17 +12,14 @@
     console.error("[TPV] pdfjsLib tidak termuat.");
     return;
   }
-  // Telegram's page CSP (script-src 'self' 'wasm-unsafe-eval') blocks PDF.js's
-  // default trick of spawning the worker from a blob: URL. Hand PDF.js a Worker
-  // built straight from our web-accessible worker file instead — extension
-  // resources aren't subject to the host page's CSP.
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(
-      chrome.runtime.getURL("pdfjs/pdf.worker.js")
-    );
-  } catch (e) {
-    console.warn("[TPV] worker via port gagal, pakai workerSrc:", e);
-    pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdfjs/pdf.worker.js");
+  // Telegram's page CSP (script-src 'self' 'wasm-unsafe-eval') blocks creating
+  // ANY Web Worker from the page context — both blob: workers and extension-URL
+  // workers throw. So we run PDF.js entirely on the main thread: pdf.worker.js
+  // is loaded as a content script (see manifest), which registers
+  // globalThis.pdfjsWorker.WorkerMessageHandler. PDF.js detects that and skips
+  // worker creation altogether — no CSP violation.
+  if (!(globalThis.pdfjsWorker && globalThis.pdfjsWorker.WorkerMessageHandler)) {
+    console.warn("[TPV] pdfjsWorker (main-thread handler) tidak termuat.");
   }
 
   let overlay = null;
