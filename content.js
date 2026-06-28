@@ -183,9 +183,11 @@
   });
 
   // ---------------------------------------------------------------------------
-  // Right-click "Lihat PDF" context menu
+  // "Lihat PDF" — added WITHOUT overriding Telegram's native right-click menu.
+  //  - Attachments (Web K): inject an item into Telegram's own .btn-menu.
+  //  - Links: a browser context-menu item registered by background.js, which
+  //    forwards the clicked URL here (TPV_VIEW_LINK).
   // ---------------------------------------------------------------------------
-  let menuEl = null;
   let viewTimer = 0;
 
   function showError(msg) {
@@ -194,30 +196,14 @@
         '<div class="tpv-loading">' + escapeHtml(msg) + "</div>";
   }
 
-  // Find the PDF the user right-clicked: an external .pdf link, or a Telegram
-  // Web K document bubble (.document.ext-pdf).
-  function findPdfTarget(el) {
+  // The Telegram Web K document bubble that was right-clicked, if any.
+  function findPdfDoc(el) {
     if (!el || !el.closest) return null;
-
-    const link = el.closest("a[href]");
-    if (link) {
-      try {
-        const u = new URL(link.href, location.href);
-        if (/^https?:$/.test(u.protocol) && /\.pdf$/i.test(u.pathname)) {
-          const name =
-            decodeURIComponent(u.pathname.split("/").pop() || "") || "document.pdf";
-          return { kind: "link", url: link.href, name };
-        }
-      } catch (e) {}
-    }
-
     const doc = el.closest(".document.ext-pdf");
-    if (doc) {
-      const nameEl = doc.querySelector(".document-name");
-      const name = (nameEl && nameEl.textContent.trim()) || "document.pdf";
-      return { kind: "doc", el: doc, docId: doc.dataset.docId, name };
-    }
-    return null;
+    if (!doc) return null;
+    const nameEl = doc.querySelector(".document-name");
+    const name = (nameEl && nameEl.textContent.trim()) || "document.pdf";
+    return { kind: "doc", el: doc, docId: doc.dataset.docId, name };
   }
 
   async function readFromCache(docId) {
@@ -259,72 +245,86 @@
   }
 
   function triggerTelegramDownload(docEl) {
-    // Click the inner clickable area to start Telegram's download flow.
     const clickable =
       docEl.querySelector(".document-ico, .document-download, .preloader-container") ||
       docEl;
     clickable.click();
   }
 
-  function downloadTarget(t) {
-    if (t.kind === "link") {
-      const a = document.createElement("a");
-      a.href = t.url;
-      a.download = t.name || "";
-      a.click(); // isolated-world anchor: unpatched, normal save
-    } else {
-      triggerTelegramDownload(t.el); // normal Telegram save (not in view mode)
-    }
-  }
-
-  function closeMenu() {
-    if (menuEl) {
-      menuEl.remove();
-      menuEl = null;
-      document.removeEventListener("click", closeMenu, true);
-      document.removeEventListener("scroll", closeMenu, true);
-    }
-  }
-
-  function showMenu(x, y, target) {
-    closeMenu();
-    menuEl = document.createElement("div");
-    menuEl.className = "tpv-menu";
-    menuEl.innerHTML =
-      '<button class="tpv-menu-item" data-act="view">👁️ Lihat PDF</button>' +
-      '<button class="tpv-menu-item" data-act="download">⤓ Unduh</button>';
-    document.body.appendChild(menuEl);
-
-    const rect = menuEl.getBoundingClientRect();
-    menuEl.style.left = Math.min(x, window.innerWidth - rect.width - 8) + "px";
-    menuEl.style.top = Math.min(y, window.innerHeight - rect.height - 8) + "px";
-
-    menuEl.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-act]");
-      if (!b) return;
-      const act = b.dataset.act;
-      closeMenu();
-      if (act === "view") viewTarget(target);
-      else downloadTarget(target);
-    });
-
-    setTimeout(() => {
-      document.addEventListener("click", closeMenu, true);
-      document.addEventListener("scroll", closeMenu, true);
-    }, 0);
-  }
+  // ---- Inject into Telegram's own context menu (no override) ----
+  let pendingDoc = null;
+  let pendingAt = 0;
 
   document.addEventListener(
     "contextmenu",
     (e) => {
-      const target = findPdfTarget(e.target);
-      if (!target) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      showMenu(e.clientX, e.clientY, target);
+      // Just remember the target; do NOT preventDefault — let Telegram's
+      // native menu open as usual.
+      pendingDoc = findPdfDoc(e.target);
+      pendingAt = performance.now();
     },
     true
   );
+
+  function closeTelegramMenu(menu) {
+    try {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })
+      );
+    } catch (e) {}
+    setTimeout(() => {
+      if (menu && menu.isConnected) menu.remove();
+    }, 0);
+  }
+
+  function injectViewItem(menu) {
+    if (!pendingDoc || performance.now() - pendingAt > 1500) return;
+    if (menu.querySelector(".tpv-injected")) return;
+    const target = pendingDoc;
+    pendingDoc = null;
+
+    const item = document.createElement("div");
+    item.className = "btn-menu-item rp-overflow tpv-injected";
+    item.innerHTML =
+      '<span class="tpv-injected-icon">👁️</span>' +
+      '<span class="btn-menu-item-text">Lihat PDF</span>';
+    item.addEventListener(
+      "click",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTelegramMenu(menu);
+        viewTarget(target);
+      },
+      true
+    );
+    menu.insertBefore(item, menu.firstChild);
+  }
+
+  const menuObserver = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      for (const node of m.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        const menu = node.matches && node.matches(".btn-menu")
+          ? node
+          : node.querySelector && node.querySelector(".btn-menu");
+        if (menu) injectViewItem(menu);
+      }
+    }
+  });
+  menuObserver.observe(document.body, { childList: true, subtree: true });
+
+  // ---- Links: item comes from background.js via the browser context menu ----
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === "TPV_VIEW_LINK" && msg.url) {
+      let name = "document.pdf";
+      try {
+        name =
+          decodeURIComponent(new URL(msg.url).pathname.split("/").pop() || "") || name;
+      } catch (e) {}
+      viewTarget({ kind: "link", url: msg.url, name });
+    }
+  });
 
   console.log("[TPV] Telegram Inline PDF Viewer aktif.");
 })();

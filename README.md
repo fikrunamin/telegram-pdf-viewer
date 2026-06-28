@@ -4,7 +4,10 @@ Chrome/Edge extension (Manifest V3) untuk menampilkan file **PDF langsung di dal
 
 ## Cara kerja
 
-Klik kiri tetap berperilaku normal (Telegram). Viewing bersifat opt-in lewat **menu klik-kanan**: pada file PDF (`.document.ext-pdf` di Web K) atau pada link `.pdf`, muncul menu **👁️ Lihat PDF** / **⤓ Unduh**.
+Klik kiri tetap berperilaku normal (Telegram). Viewing bersifat opt-in lewat klik-kanan — **tanpa menimpa menu native**:
+
+- **File PDF (Web K)**: item **👁️ Lihat PDF** *disisipkan* ke dalam menu klik-kanan Telegram (`.btn-menu`) lewat `MutationObserver`. Semua aksi Telegram (Reply, Forward, Download, dll.) tetap ada.
+- **Link `.pdf`**: item **👁️ Lihat PDF (inline)** ditambahkan ke menu klik-kanan **native browser** lewat Chrome `contextMenus` API (juga menambah, bukan menimpa).
 
 ### "Lihat" pada file attachment
 
@@ -30,9 +33,9 @@ Klik kiri tetap berperilaku normal (Telegram). Viewing bersifat opt-in lewat **m
 ```
 manifest.json     # konfigurasi extension (MV3)
 injected.js       # MAIN world: hook createObjectURL + suppress save (view mode)
-background.js     # service worker: fetch PDF dari link (lewati CORS)
-content.js        # ISOLATED world: menu klik-kanan, baca cache, render PDF.js
-viewer.css        # tampilan overlay + menu
+background.js     # service worker: item menu native (link) + fetch PDF (CORS)
+content.js        # ISOLATED world: sisip item ke menu Telegram, baca cache, render
+viewer.css        # tampilan overlay + item menu
 pdfjs/pdf.js      # library PDF.js (UMD, v3.11.174)
 pdfjs/pdf.worker.js
 icons/            # ikon extension

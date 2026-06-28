@@ -11,6 +11,28 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
+// Add a "Lihat PDF" item to the browser's NATIVE right-click menu for .pdf
+// links on Telegram Web — this augments the native menu, it doesn't replace it.
+function createMenu() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "tpv-view-link",
+      title: "👁️ Lihat PDF (inline)",
+      contexts: ["link"],
+      targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.pdf#*"],
+      documentUrlPatterns: ["https://web.telegram.org/*"],
+    });
+  });
+}
+chrome.runtime.onInstalled.addListener(createMenu);
+chrome.runtime.onStartup.addListener(createMenu);
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "tpv-view-link" && tab && tab.id) {
+    chrome.tabs.sendMessage(tab.id, { type: "TPV_VIEW_LINK", url: info.linkUrl });
+  }
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.type !== "TPV_FETCH_PDF") return;
   fetch(msg.url, { credentials: "omit" })
