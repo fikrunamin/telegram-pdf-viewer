@@ -12,7 +12,18 @@
     console.error("[TPV] pdfjsLib tidak termuat.");
     return;
   }
-  pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdfjs/pdf.worker.js");
+  // Telegram's page CSP (script-src 'self' 'wasm-unsafe-eval') blocks PDF.js's
+  // default trick of spawning the worker from a blob: URL. Hand PDF.js a Worker
+  // built straight from our web-accessible worker file instead — extension
+  // resources aren't subject to the host page's CSP.
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(
+      chrome.runtime.getURL("pdfjs/pdf.worker.js")
+    );
+  } catch (e) {
+    console.warn("[TPV] worker via port gagal, pakai workerSrc:", e);
+    pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdfjs/pdf.worker.js");
+  }
 
   let overlay = null;
   let renderTask = null;
@@ -284,9 +295,13 @@
         new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })
       );
     } catch (e) {}
-    setTimeout(() => {
-      if (menu && menu.isConnected) menu.remove();
-    }, 0);
+    // Only force-remove Web K's plain .btn-menu. Web A/Z manages its menu node
+    // through its own virtual DOM — removing it ourselves crashes its renderer.
+    if (menu && menu.classList && menu.classList.contains("btn-menu")) {
+      setTimeout(() => {
+        if (menu.isConnected) menu.remove();
+      }, 0);
+    }
   }
 
   function injectViewItem(menu, kind) {
