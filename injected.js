@@ -58,14 +58,15 @@
     else sendUrlToViewer(href, name);
   };
 
-  // ---- Hook 1: capture PDF blobs at creation (Option A) ----
+  // ---- Hook 1: capture blobs at creation (Option A) ----
+  // Store every Blob by url (Web Z / version A doesn't always tag the blob with
+  // type "application/pdf"). We only ever consume the ones whose download anchor
+  // is a .pdf, and entries are dropped on revoke, so this stays cheap.
   const origCreate = URL.createObjectURL.bind(URL);
   URL.createObjectURL = function (obj) {
     const url = origCreate(obj);
     try {
-      if (obj instanceof Blob && obj.type === "application/pdf") {
-        pdfBlobs.set(url, obj);
-      }
+      if (obj instanceof Blob) pdfBlobs.set(url, obj);
     } catch (e) {}
     return url;
   };

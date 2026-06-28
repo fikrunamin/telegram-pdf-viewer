@@ -196,14 +196,33 @@
         '<div class="tpv-loading">' + escapeHtml(msg) + "</div>";
   }
 
-  // The Telegram Web K document bubble that was right-clicked, if any.
+  // The PDF document bubble that was right-clicked, if any. Supports both
+  // Web K (.document.ext-pdf) and Web A / Z (.File with a .pdf title).
   function findPdfDoc(el) {
     if (!el || !el.closest) return null;
-    const doc = el.closest(".document.ext-pdf");
-    if (!doc) return null;
-    const nameEl = doc.querySelector(".document-name");
-    const name = (nameEl && nameEl.textContent.trim()) || "document.pdf";
-    return { kind: "doc", el: doc, docId: doc.dataset.docId, name };
+
+    // --- Web K ---
+    const k = el.closest(".document.ext-pdf");
+    if (k) {
+      const nameEl = k.querySelector(".document-name");
+      const name = (nameEl && nameEl.textContent.trim()) || "document.pdf";
+      const clickEl =
+        k.querySelector(".document-ico, .document-download, .preloader-container") || k;
+      return { kind: "doc", el: k, docId: k.dataset.docId, name, clickEl };
+    }
+
+    // --- Web A / Z ---
+    const a = el.closest(".File");
+    if (a) {
+      const titleEl = a.querySelector(".file-title, .file-name");
+      const name = (titleEl && titleEl.textContent.trim()) || "";
+      if (/\.pdf$/i.test(name)) {
+        const clickEl =
+          a.querySelector(".file-icon, .action-button, [role='button']") || a;
+        return { kind: "doc", el: a, docId: null, name, clickEl };
+      }
+    }
+    return null;
   }
 
   async function readFromCache(docId) {
@@ -241,14 +260,7 @@
       if (overlay && overlay.querySelector(".tpv-loading"))
         showError("Gagal memuat PDF (timeout).");
     }, 90000);
-    triggerTelegramDownload(t.el);
-  }
-
-  function triggerTelegramDownload(docEl) {
-    const clickable =
-      docEl.querySelector(".document-ico, .document-download, .preloader-container") ||
-      docEl;
-    clickable.click();
+    (t.clickEl || t.el).click();
   }
 
   // ---- Inject into Telegram's own context menu (no override) ----
@@ -277,17 +289,31 @@
     }, 0);
   }
 
-  function injectViewItem(menu) {
+  function injectViewItem(menu, kind) {
     if (!pendingDoc || performance.now() - pendingAt > 1500) return;
     if (menu.querySelector(".tpv-injected")) return;
     const target = pendingDoc;
-    pendingDoc = null;
 
-    const item = document.createElement("div");
-    item.className = "btn-menu-item rp-overflow tpv-injected";
-    item.innerHTML =
-      '<span class="tpv-injected-icon">👁️</span>' +
-      '<span class="btn-menu-item-text">Lihat PDF</span>';
+    let item, container;
+    if (kind === "a") {
+      // Web A / Z: insert a .MenuItem into the menu's list (role=menu).
+      container = menu.querySelector("[role='menu'], .bubble, ul") || menu;
+      item = document.createElement("div");
+      item.className = "MenuItem compact tpv-injected";
+      item.setAttribute("role", "menuitem");
+      item.innerHTML =
+        '<span class="tpv-injected-icon">👁️</span><span>Lihat PDF</span>';
+    } else {
+      // Web K: insert a .btn-menu-item.
+      container = menu;
+      item = document.createElement("div");
+      item.className = "btn-menu-item rp-overflow tpv-injected";
+      item.innerHTML =
+        '<span class="tpv-injected-icon">👁️</span>' +
+        '<span class="btn-menu-item-text">Lihat PDF</span>';
+    }
+
+    pendingDoc = null;
     item.addEventListener(
       "click",
       (e) => {
@@ -298,17 +324,24 @@
       },
       true
     );
-    menu.insertBefore(item, menu.firstChild);
+    container.insertBefore(item, container.firstChild);
   }
 
   const menuObserver = new MutationObserver((mutations) => {
     for (const m of mutations) {
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1) continue;
-        const menu = node.matches && node.matches(".btn-menu")
-          ? node
-          : node.querySelector && node.querySelector(".btn-menu");
-        if (menu) injectViewItem(menu);
+        const find = (sel) =>
+          node.matches && node.matches(sel)
+            ? node
+            : node.querySelector && node.querySelector(sel);
+        const kMenu = find(".btn-menu");
+        if (kMenu) {
+          injectViewItem(kMenu, "k");
+          continue;
+        }
+        const aMenu = find(".Menu");
+        if (aMenu) injectViewItem(aMenu, "a");
       }
     }
   });
